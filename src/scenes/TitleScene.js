@@ -1,6 +1,6 @@
 import { GW, GH, state } from '../state.js';
 
-const FONT = '"Trebuchet MS", "Segoe UI", Verdana, sans-serif';
+const FONT = '"Pixelify Sans", "Trebuchet MS", Verdana, sans-serif';
 
 export default class TitleScene extends Phaser.Scene {
   constructor() { super('Title'); }

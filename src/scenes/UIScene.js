@@ -1,6 +1,6 @@
 import { GW, GH, input, state, bus } from '../state.js';
 
-const FONT = '"Trebuchet MS", "Segoe UI", Verdana, sans-serif';
+const FONT = '"Pixelify Sans", "Trebuchet MS", Verdana, sans-serif';
 const DARK = '#4a2f1a';
 
 // Colour multiplied over the world, by hour of day (white = no change).
@@ -28,6 +28,8 @@ export default class UIScene extends Phaser.Scene {
   create() {
     // Day/night tint (multiplies the world drawn underneath)
     this.tint = this.add.rectangle(0, 0, GW, GH, 0xffffff).setOrigin(0).setBlendMode(Phaser.BlendModes.MULTIPLY);
+
+    this.add.image(0, 0, 'vignette').setOrigin(0).setDisplaySize(GW, GH);
 
     this.buildHud();
     this.buildJoystick();

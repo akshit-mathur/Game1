@@ -12,6 +12,11 @@ class BootScene extends Phaser.Scene {
   }
 }
 
+// Make sure the pixel font is ready before any text is drawn
+try {
+  await Promise.all([document.fonts.load('400 32px "Pixelify Sans"'), document.fonts.load('700 32px "Pixelify Sans"')]);
+} catch (e) { /* fall back to system fonts */ }
+
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',

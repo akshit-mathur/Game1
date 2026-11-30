@@ -43,21 +43,27 @@ export default class WorldScene extends Phaser.Scene {
     const map = this.make.tilemap({ data: w.ground, tileWidth: TS, tileHeight: TS });
     const tileset = map.addTilesetImage('tiles', 'tiles', TS, TS, 0, 0);
     this.layer = map.createLayer(0, tileset, 0, 0);
-    this.waterFlip = false;
     this.time.addEvent({
       delay: 650, loop: true,
       callback: () => {
-        this.layer.replaceByIndex(this.waterFlip ? 5 : 4, this.waterFlip ? 4 : 5);
-        this.waterFlip = !this.waterFlip;
+        // Water tiles come in two animation frames: 32-47 (A) and 48-63 (B)
+        this.layer.forEachTile((t) => {
+          if (t.index >= 32 && t.index < 48) t.index += 16;
+          else if (t.index >= 48 && t.index < 64) t.index -= 16;
+        });
       },
     });
 
     // Props, depth-sorted by their base line
     for (const p of w.props) {
-      if (p.type === 'tree') this.add.image((p.tx + 0.5) * TS, (p.ty + 1) * TS, 'tree').setOrigin(0.5, 1).setDepth((p.ty + 1) * TS);
+      if (p.type === 'tree') this.add.image((p.tx + 0.5) * TS, (p.ty + 1) * TS, p.variant || 'tree').setOrigin(0.5, 1).setDepth((p.ty + 1) * TS);
+      if (p.type === 'bush' || p.type === 'rock') this.add.image(p.tx * TS, (p.ty + 1) * TS, p.type).setOrigin(0, 1).setDepth((p.ty + 1) * TS);
       if (p.type === 'fence') this.add.image(p.tx * TS, (p.ty + 1) * TS, 'fence').setOrigin(0, 1).setDepth((p.ty + 1) * TS);
       if (p.type === 'sign') this.add.image(p.tx * TS, (p.ty + 1) * TS, 'sign').setOrigin(0, 1).setDepth((p.ty + 1) * TS);
-      if (p.type === 'house') this.add.image(p.tx * TS, (p.ty + 4) * TS, 'house').setOrigin(0, 1).setDepth((p.ty + 4) * TS);
+      if (p.type === 'house') {
+        this.add.image(p.tx * TS, (p.ty + 4) * TS, 'house').setOrigin(0, 1).setDepth((p.ty + 4) * TS);
+        this.chimneySmoke(p.tx * TS + 60, p.ty * TS + 2, (p.ty + 4) * TS + 1);
+      }
     }
 
     // Interactables
@@ -113,6 +119,20 @@ export default class WorldScene extends Phaser.Scene {
 
     this.lastHint = null;
     this.scene.launch('UI');
+  }
+
+  // Little puffs of smoke rising from a chimney
+  chimneySmoke(x, y, depth) {
+    this.time.addEvent({
+      delay: 1500, loop: true, startAt: Math.random() * 1000,
+      callback: () => {
+        const puff = this.add.image(x, y, 'smoke').setDepth(depth).setAlpha(0.8);
+        this.tweens.add({
+          targets: puff, y: y - 18, x: x + 3 + Math.random() * 4, alpha: 0, scale: 1.8,
+          duration: 2600, ease: 'Sine.out', onComplete: () => puff.destroy(),
+        });
+      },
+    });
   }
 
   // ----- collision -----

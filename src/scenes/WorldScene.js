@@ -64,7 +64,8 @@ export default class WorldScene extends Phaser.Scene {
     for (const n of NPCS) {
       const s = this.add.image((n.tx + 0.5) * TS, (n.ty + 1) * TS, n.key).setOrigin(0.5, 1);
       s.setDepth(s.y);
-      this.tweens.add({ targets: s, scaleY: 1.05, duration: 900 + Math.random() * 400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      const baseY = s.y;
+      this.time.addEvent({ delay: 650 + Math.random() * 500, loop: true, callback: () => { s.y = s.y === baseY ? baseY - 1 : baseY; } });
       this.npcs.push(s);
       this.interactables.push({ kind: 'talk', x: s.x, y: s.y, label: 'Talk', name: n.name, lines: n.lines });
     }
@@ -75,6 +76,7 @@ export default class WorldScene extends Phaser.Scene {
 
     // Player
     this.player = this.add.sprite((w.spawn.tx + 0.5) * TS, (w.spawn.ty + 1) * TS, 'kid', 'down0').setOrigin(0.5, 1);
+    this.pp = { x: this.player.x, y: this.player.y }; // exact position; the sprite is drawn on whole pixels
     this.facing = 'down';
     this.walkT = 0;
 
@@ -90,7 +92,7 @@ export default class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setZoom(ZOOM);
     cam.setBounds(0, 0, W * TS, H * TS);
-    cam.startFollow(this.player, true, 0.14, 0.14);
+    cam.startFollow(this.player, true, 1, 1);
     cam.setRoundPixels(true);
     cam.setBackgroundColor(0x4fa8da);
 
@@ -174,6 +176,7 @@ export default class WorldScene extends Phaser.Scene {
 
   // ----- update loop -----
   update(time, delta) {
+    delta = Math.min(delta, 50); // ignore frame-time spikes
     const dt = delta / 1000;
     let vx = input.x, vy = input.y;
     const k = this.keys;
@@ -188,10 +191,11 @@ export default class WorldScene extends Phaser.Scene {
 
     const p = this.player;
     if (moving) {
-      const nx = p.x + vx * SPEED * dt;
-      if (!this.blocked(nx, p.y)) p.x = nx;
-      const ny = p.y + vy * SPEED * dt;
-      if (!this.blocked(p.x, ny)) p.y = ny;
+      const pp = this.pp;
+      const nx = pp.x + vx * SPEED * dt;
+      if (!this.blocked(nx, pp.y)) pp.x = nx;
+      const ny = pp.y + vy * SPEED * dt;
+      if (!this.blocked(pp.x, ny)) pp.y = ny;
       this.facing = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
       this.walkT += delta;
       const cycle = [1, 0, 2, 0];
@@ -200,6 +204,7 @@ export default class WorldScene extends Phaser.Scene {
       this.walkT = 0;
       p.setFrame(this.facing + '0');
     }
+    p.setPosition(Math.round(this.pp.x), Math.round(this.pp.y));
     p.setDepth(p.y);
 
     this.updatePet(delta, moving);
@@ -242,8 +247,8 @@ export default class WorldScene extends Phaser.Scene {
       hop = Math.abs(Math.sin(this.petHop * Math.PI * 2)) * 5;
     }
     const bob = moving ? Math.abs(Math.sin(this.petTail * 0.02)) * 1.5 : 0;
-    pet.x = b.x;
-    pet.y = b.y - bob - hop;
-    pet.setDepth(b.y);
+    pet.x = Math.round(b.x);
+    pet.y = Math.round(b.y - bob - hop);
+    pet.setDepth(Math.round(b.y));
   }
 }

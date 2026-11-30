@@ -28,6 +28,7 @@ function mk(scene, key, w, h, draw) {
   c.imageSmoothingEnabled = false;
   draw(c);
   tex.refresh();
+  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   return tex;
 }
 

@@ -2,6 +2,8 @@ import { TS, W, H, buildWorld } from '../world.js';
 import { ZOOM, input, state, bus } from '../state.js';
 
 const SPEED = 64; // world pixels per second
+// Snap to 1/ZOOM of a world pixel: always a whole canvas pixel on screen, but smoother than whole world pixels.
+const q = (v) => Math.round(v * ZOOM) / ZOOM;
 
 const NPCS = [
   {
@@ -93,7 +95,7 @@ export default class WorldScene extends Phaser.Scene {
     cam.setZoom(ZOOM);
     cam.setBounds(0, 0, W * TS, H * TS);
     cam.startFollow(this.player, true, 1, 1);
-    cam.setRoundPixels(true);
+    cam.setRoundPixels(false);
     cam.setBackgroundColor(0x4fa8da);
 
     // Keyboard (handy for testing on a computer)
@@ -204,7 +206,7 @@ export default class WorldScene extends Phaser.Scene {
       this.walkT = 0;
       p.setFrame(this.facing + '0');
     }
-    p.setPosition(Math.round(this.pp.x), Math.round(this.pp.y));
+    p.setPosition(q(this.pp.x), q(this.pp.y));
     p.setDepth(p.y);
 
     this.updatePet(delta, moving);
@@ -247,8 +249,8 @@ export default class WorldScene extends Phaser.Scene {
       hop = Math.abs(Math.sin(this.petHop * Math.PI * 2)) * 5;
     }
     const bob = moving ? Math.abs(Math.sin(this.petTail * 0.02)) * 1.5 : 0;
-    pet.x = Math.round(b.x);
-    pet.y = Math.round(b.y - bob - hop);
-    pet.setDepth(Math.round(b.y));
+    pet.x = q(b.x);
+    pet.y = q(b.y - bob - hop);
+    pet.setDepth(q(b.y));
   }
 }

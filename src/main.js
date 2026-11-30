@@ -12,15 +12,19 @@ class BootScene extends Phaser.Scene {
   }
 }
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: GW,
   height: GH,
   backgroundColor: '#1d2433',
-  pixelArt: true,
-  roundPixels: true,
+  // We do our own pixel snapping (quarter-pixel steps, see WorldScene) and set NEAREST filtering per texture.
+  pixelArt: false,
+  antialias: false,
+  roundPixels: false,
   input: { activePointers: 3 },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   scene: [BootScene, TitleScene, WorldScene, UIScene],
 });
+
+window.__game = game;

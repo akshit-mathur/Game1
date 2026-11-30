@@ -13,6 +13,10 @@ export const state = {
   dialogOpen: false,
   coins: 0,
   pet: 'dog',
+  look: 'boy',      // 'boy' | 'girl'
+  name: 'Kai',
+  hasBike: false,   // unlocked by talking to Mira
+  riding: false,
 };
 
 // Simple event bus: 'dialogue', 'actionA', 'actionB', 'hint', 'toast'

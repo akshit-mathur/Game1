@@ -1,6 +1,6 @@
 import { GW, GH, input, state, bus } from '../state.js';
 
-const FONT = '"Pixelify Sans", "Trebuchet MS", Verdana, sans-serif';
+const FONT = '"VT323", "Trebuchet MS", Verdana, sans-serif';
 const DARK = '#4a2f1a';
 
 // Colour multiplied over the world, by hour of day (white = no change).
@@ -57,9 +57,9 @@ export default class UIScene extends Phaser.Scene {
     g.fillStyle(0xfff4e0, 0.92).fillRoundedRect(GW - 24 - 170, 24, 170, 72, 22);
     g.lineStyle(4, 0x8a5a2f, 1).strokeRoundedRect(GW - 24 - 170, 24, 170, 72, 22);
     this.add.circle(GW - 24 - 170 + 38, 60, 16, 0xf2c14e).setStrokeStyle(4, 0xb98a1f);
-    this.coinText = this.add.text(GW - 24 - 170 + 70, 60, '0', { fontFamily: FONT, fontSize: '34px', fontStyle: 'bold', color: DARK }).setOrigin(0, 0.5);
-    this.clockText = this.add.text(48, 60, '', { fontFamily: FONT, fontSize: '30px', fontStyle: 'bold', color: DARK }).setOrigin(0, 0.5);
-    this.add.text(48, 108, 'tap clock: skip 1 hour', { fontFamily: FONT, fontSize: '18px', color: '#ffffff' }).setAlpha(0.8)
+    this.coinText = this.add.text(GW - 24 - 170 + 70, 60, '0', { fontFamily: FONT, fontSize: '46px', color: DARK }).setOrigin(0, 0.5);
+    this.clockText = this.add.text(48, 60, '', { fontFamily: FONT, fontSize: '40px', color: DARK }).setOrigin(0, 0.5);
+    this.add.text(48, 108, 'tap clock: skip 1 hour', { fontFamily: FONT, fontSize: '24px', color: '#ffffff' }).setAlpha(0.8)
       .setShadow(1, 1, '#000000', 2, false, true);
     const zone = this.add.zone(24 + 165, 60, 330, 72).setInteractive();
     zone.on('pointerdown', () => { state.minutes += 60; });
@@ -102,7 +102,7 @@ export default class UIScene extends Phaser.Scene {
   makeButton(x, y, r, label, fontSize, onPress) {
     const c = this.add.container(x, y);
     const disc = this.add.circle(0, 0, r, 0xfff4e0, 0.92).setStrokeStyle(6, 0x8a5a2f);
-    const txt = this.add.text(0, 0, label, { fontFamily: FONT, fontSize: fontSize + 'px', fontStyle: 'bold', color: DARK }).setOrigin(0.5);
+    const txt = this.add.text(0, 0, label, { fontFamily: FONT, fontSize: fontSize + 'px', color: DARK }).setOrigin(0.5);
     c.add([disc, txt]);
     const zone = this.add.zone(x, y, r * 2 + 20, r * 2 + 20).setInteractive();
     zone.on('pointerdown', () => {
@@ -120,8 +120,13 @@ export default class UIScene extends Phaser.Scene {
     this.btnB = this.makeButton(GW - 250, GH - 110, 48, 'Feed', 24, () => {
       if (!state.dialogOpen) bus.emit('actionB');
     });
+    this.btnBike = this.makeButton(GW - 235, GH - 285, 50, 'Bike', 34, () => {
+      if (!state.dialogOpen) bus.emit('actionBike');
+    });
+    this.btnBike.setVisible(false);
+    this.btnBike.zone.disableInteractive();
     this.hintText = this.add.text(GW - 100, GH - 254, '', {
-      fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#ffffff',
+      fontFamily: FONT, fontSize: '38px', color: '#ffffff',
     }).setOrigin(0.5).setShadow(2, 2, '#000000', 3, false, true);
   }
 
@@ -138,23 +143,25 @@ export default class UIScene extends Phaser.Scene {
     g.fillStyle(0xfff4e0, 0.97).fillRoundedRect(x, y, w, h, 28);
     g.lineStyle(6, 0x8a5a2f, 1).strokeRoundedRect(x, y, w, h, 28);
     g.fillStyle(0x8a5a2f, 1).fillRoundedRect(x + 28, y - 30, 220, 56, 18);
-    this.dlgName = this.add.text(x + 138, y - 2, '', { fontFamily: FONT, fontSize: '30px', fontStyle: 'bold', color: '#fff4e0' }).setOrigin(0.5);
+    this.dlgName = this.add.text(x + 138, y - 2, '', { fontFamily: FONT, fontSize: '40px', color: '#fff4e0' }).setOrigin(0.5);
     this.dlgBody = this.add.text(x + 36, y + 48, '', {
-      fontFamily: FONT, fontSize: '34px', color: DARK, wordWrap: { width: w - 72 }, lineSpacing: 8,
+      fontFamily: FONT, fontSize: '46px', color: DARK, wordWrap: { width: w - 72 }, lineSpacing: 8,
     });
-    this.dlgArrow = this.add.text(x + w - 50, y + h - 40, '▼', { fontFamily: FONT, fontSize: '28px', color: '#8a5a2f' }).setOrigin(0.5);
+    this.dlgArrow = this.add.text(x + w - 50, y + h - 40, '▼', { fontFamily: FONT, fontSize: '38px', color: '#8a5a2f' }).setOrigin(0.5);
     this.tweens.add({ targets: this.dlgArrow, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 });
     this.dlg.add([g, this.dlgName, this.dlgBody, this.dlgArrow]);
     this.dlg.setDepth(10);
     this.dlgState = { lines: [], i: 0, typing: false, full: '' };
   }
 
-  openDialogue({ name, lines }) {
+  openDialogue({ name, lines, id }) {
     if (state.dialogOpen) return;
     state.dialogOpen = true;
+    this.dlgId = id;
+    lines = lines.map((l) => l.replace(/\{name\}/g, state.name));
     input.x = 0; input.y = 0;
     this.joyId = null; this.joyBase.setVisible(false); this.joyKnob.setVisible(false);
-    this.btnA.setVisible(false); this.btnB.setVisible(false); this.hintText.setVisible(false);
+    this.btnA.setVisible(false); this.btnB.setVisible(false); this.hintText.setVisible(false); this.btnBike.setVisible(false);
     this.dlgName.setText(name);
     this.dlgState.lines = lines; this.dlgState.i = 0;
     this.dlg.setVisible(true);
@@ -185,6 +192,7 @@ export default class UIScene extends Phaser.Scene {
     if (s.i >= s.lines.length) {
       this.dlg.setVisible(false);
       this.btnA.setVisible(true); this.btnB.setVisible(true); this.hintText.setVisible(true);
+      bus.emit('dialogue-end', this.dlgId);
       // Re-open guard: stay "open" one tick so the same tap does not instantly retrigger A
       this.time.delayedCall(120, () => { state.dialogOpen = false; });
       return;
@@ -195,7 +203,7 @@ export default class UIScene extends Phaser.Scene {
   // ---------- Toast ----------
   buildToast() {
     this.toast = this.add.text(GW / 2, 190, '', {
-      fontFamily: FONT, fontSize: '30px', fontStyle: 'bold', color: '#4a2f1a',
+      fontFamily: FONT, fontSize: '40px', color: '#4a2f1a',
       backgroundColor: '#fff4e0', padding: { x: 24, y: 14 },
     }).setOrigin(0.5).setAlpha(0).setDepth(20);
   }
@@ -209,6 +217,11 @@ export default class UIScene extends Phaser.Scene {
 
   // ---------- Clock + tint ----------
   update(time, delta) {
+    // Bike button appears once the bike has been given, and switches between Bike / Walk
+    const showBike = state.hasBike && !state.dialogOpen;
+    this.btnBike.setVisible(showBike);
+    if (showBike) this.btnBike.zone.setInteractive(); else this.btnBike.zone.disableInteractive();
+    this.btnBike.list[1].setText(state.riding ? 'Walk' : 'Bike');
     if (!state.dialogOpen) state.minutes += (delta / 1000) * 2; // 2 game minutes per second
     if (state.minutes >= 1440) { state.minutes -= 1440; state.day++; }
     const m = Math.floor(state.minutes / 5) * 5;

@@ -416,15 +416,91 @@ function person(c, ox, dir, step, o = {}) {
   }
 }
 
-function drawKidSheet(c) {
+// The two player looks
+const LOOKS = {
+  boy: { hair: 0x4a2f22, shirt: 0x3f8f9a, pants: 0x4a4e69 },
+  girl: { hair: 0x7a3b2e, shirt: 0xf2a65a, long: true, dress: true },
+};
+
+function drawKidSheet(c, o) {
   const dirs = ['down', 'up', 'right', 'left'];
   dirs.forEach((d, di) => {
     for (let n = 0; n < 3; n++) {
       const ox = (di * 3 + n) * 16;
-      person(c, ox, d, n, { hair: 0x4a2f22, shirt: 0x3f8f9a, pants: 0x4a4e69 });
+      person(c, ox, d, n, o);
       selout(c, ox, 0, 16, 16);
     }
   });
+}
+
+// ---------- Bicycle (rider on bike), 20x18 frames: down0 down1 up0 up1 right0 right1 left0 left1 ----------
+function wheelSide(c, ox, cx, cy, f) {
+  const pat = ['..XXX..', '.X...X.', 'X.....X', 'X.....X', 'X.....X', '.X...X.', '..XXX..'];
+  pat.forEach((row, y) => [...row].forEach((chr, x) => { if (chr === 'X') R(c, 0x2b2b3a, ox + cx - 3 + x, cy - 3 + y, 1, 1); }));
+  const sp = 0xc9ced8;
+  if (f === 0) { R(c, sp, ox + cx - 2, cy, 5, 1); R(c, sp, ox + cx, cy - 2, 1, 5); }
+  else for (const [dx, dy] of [[-2, -2], [-1, -1], [1, 1], [2, 2], [2, -2], [1, -1], [-1, 1], [-2, 2]]) R(c, sp, ox + cx + dx, cy + dy, 1, 1);
+  R(c, 0xf2c14e, ox + cx, cy, 1, 1);
+}
+
+function bikeFrame(c, ox, dir, f, o) {
+  const skin = 0xf1c9a0, hair = o.hair, shirt = o.shirt, pants = o.pants ?? 0x4a4e69, shoe = 0x2b2b3a;
+  const frameC = 0xd9484f, frameD = 0x9d3039;
+  const P = (col, x, y, w, h) => R(c, col, ox + x, y, w, h);
+  RA(c, 'rgba(0,0,0,0.18)', ox + 2, 17, 16, 1);
+
+  if (dir === 'left') {
+    c.save(); c.translate(2 * ox + 20, 0); c.scale(-1, 1);
+    bikeFrame(c, ox, 'right', f, o);
+    c.restore();
+    return;
+  }
+
+  if (dir === 'right') {
+    wheelSide(c, ox, 5, 14, f); wheelSide(c, ox, 15, 14, f);
+    P(frameC, 5, 14, 5, 1); P(frameC, 9, 9, 1, 6); P(frameC, 9, 9, 6, 1);
+    P(frameC, 10, 13, 1, 1); P(frameC, 11, 12, 1, 1); P(frameC, 12, 11, 1, 1); P(frameC, 13, 10, 1, 1);
+    P(frameC, 14, 9, 1, 5); P(frameD, 9, 13, 1, 1);
+    P(0x5a3a22, 13, 8, 3, 1); P(shoe, 16, 8, 1, 1); P(shoe, 8, 8, 3, 1);
+    // rider
+    if (o.long) P(hair, 7, 2, 3, 7);
+    P(skin, 9, 1, 5, 4); P(hair, 8, 0, 6, 2); P(hair, 8, 2, 2, 3); P(lt(hair, 1.5), 10, 0, 2, 1);
+    P(0x2b2b3a, 12, 3, 1, 1);
+    P(shirt, 8, 5, 5, 4); P(dk(shirt, 0.82), 11, 6, 2, 2); P(dk(shirt, 0.82), 13, 7, 2, 1); P(skin, 14, 8, 1, 1);
+    if (o.dress) P(shirt, 7, 9, 5, 2); else P(pants, 8, 9, 3, 2);
+    if (f === 0) { P(pants, 10, 11, 2, 3); P(shoe, 10, 14, 3, 1); } else { P(pants, 8, 11, 2, 3); P(shoe, 7, 14, 3, 1); }
+    selout(c, ox, 0, 20, 18);
+    return;
+  }
+
+  // front / back: narrow wheel under the rider
+  const back = dir === 'up';
+  for (let i = 0; i < 6; i++) { P(0x2b2b3a, 9, 12 + i, 2, 1); if ((i + f) % 2) P(0x6b7280, 9 + (back ? 1 : 0), 12 + i, 1, 1); }
+  P(frameC, 9, 9, 2, 3);
+  P(0x5a5f6b, 4, 8, 12, 1); P(shoe, 3, 8, 2, 1); P(shoe, 15, 8, 2, 1);
+  P(frameD, 9, 11, 2, 1);
+  if (back) {
+    P(hair, 6, 0, 8, 6); P(lt(hair, 1.5), 8, 1, 3, 1);
+    if (o.long) P(hair, 6, 0, 8, 9);
+  } else {
+    P(skin, 7, 1, 6, 5); P(hair, 7, 0, 6, 2); P(hair, 6, 1, 1, 3); P(hair, 13, 1, 1, 3);
+    P(lt(hair, 1.5), 8, 0, 3, 1);
+    P(0x2b2b3a, 8, 3, 1, 2); P(0x2b2b3a, 11, 3, 1, 2);
+    if (o.long) { P(hair, 6, 1, 1, 7); P(hair, 13, 1, 1, 7); }
+  }
+  P(shirt, 6, 6, 8, 4); P(dk(shirt), 6, 9, 8, 1);
+  P(dk(shirt, 0.85), 4, 7, 2, 2); P(dk(shirt, 0.85), 14, 7, 2, 2); P(skin, 4, 9, 1, 1); P(skin, 15, 9, 1, 1);
+  if (o.dress) P(shirt, 6, 10, 8, 2);
+  P(pants, 6, 10, 3, 3); P(pants, 11, 10, 3, 3);
+  if (f === 0) { P(shoe, 6, 13, 3, 2); P(shoe, 11, 12, 3, 1); } else { P(shoe, 6, 12, 3, 1); P(shoe, 11, 13, 3, 2); }
+  selout(c, ox, 0, 20, 18);
+}
+
+function bikeSheet(scene, key, o) {
+  const tex = mk(scene, key, 160, 18, (c) => {
+    ['down', 'up', 'right', 'left'].forEach((d, di) => { for (let f = 0; f < 2; f++) bikeFrame(c, (di * 2 + f) * 20, d, f, o); });
+  });
+  ['down', 'up', 'right', 'left'].forEach((d, di) => { for (let f = 0; f < 2; f++) tex.add(`${d}${f}`, 0, (di * 2 + f) * 20, 0, 20, 18); });
 }
 
 // ---------- Pets ----------
@@ -494,10 +570,13 @@ export function makeAllTextures(scene) {
   mk(scene, 'smoke', 5, 5, drawSmoke);
   mk(scene, 'vignette', 90, 160, vignette, false);
 
-  const kid = mk(scene, 'kid', 192, 16, drawKidSheet);
-  ['down', 'up', 'right', 'left'].forEach((d, di) => {
-    for (let n = 0; n < 3; n++) kid.add(`${d}${n}`, 0, (di * 3 + n) * 16, 0, 16, 16);
-  });
+  for (const look of ['boy', 'girl']) {
+    const kid = mk(scene, 'kid_' + look, 192, 16, (c) => drawKidSheet(c, LOOKS[look]));
+    ['down', 'up', 'right', 'left'].forEach((d, di) => {
+      for (let n = 0; n < 3; n++) kid.add(`${d}${n}`, 0, (di * 3 + n) * 16, 0, 16, 16);
+    });
+    bikeSheet(scene, 'bike_' + look, LOOKS[look]);
+  }
 
   const npc = (key, o) => mk(scene, key, 16, 16, (c) => { person(c, 0, 'down', 0, o); selout(c, 0, 0, 16, 16); });
   npc('npc_mira', { hair: 0x3b2a2a, shirt: 0xd9768a, long: true, dress: true, apron: true });

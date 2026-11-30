@@ -7,15 +7,19 @@ const q = (v) => Math.round(v * ZOOM) / ZOOM;
 
 const NPCS = [
   {
-    key: 'npc_mira', tx: 6, ty: 12, name: 'Mira',
+    key: 'npc_mira', tx: 6, ty: 12, name: 'Mira', id: 'mira',
     lines: [
-      "So... you're really going.",
-      "Take the bike down the coast road. And eat something proper, not just berries.",
-      "Your father would have packed twice as much. Come home when you can.",
+      "So... you're really going, {name}.",
+      "Take your father's old bike. It still rides well, and the coast road is long.",
+      "Eat something proper. And come home when you can.",
+    ],
+    linesAfter: [
+      'Careful on that road, {name}.',
+      '...And write to me. Even a short note.',
     ],
   },
   {
-    key: 'npc_orren', tx: 14, ty: 21, name: 'Orren',
+    key: 'npc_orren', tx: 14, ty: 21, name: 'Orren', id: 'orren',
     lines: [
       'Morning! These soil rows will not plant themselves.',
       'Your father and I argued over this fence line for hours, you know.',
@@ -23,7 +27,7 @@ const NPCS = [
     ],
   },
   {
-    key: 'npc_pip', tx: 18, ty: 16, name: 'Pip',
+    key: 'npc_pip', tx: 18, ty: 16, name: 'Pip', id: 'pip',
     lines: [
       'Are you really leaving? Can I come?',
       '...No? Okay. I will practise being brave while you are gone.',
@@ -75,15 +79,15 @@ export default class WorldScene extends Phaser.Scene {
       const baseY = s.y;
       this.time.addEvent({ delay: 650 + Math.random() * 500, loop: true, callback: () => { s.y = s.y === baseY ? baseY - 1 : baseY; } });
       this.npcs.push(s);
-      this.interactables.push({ kind: 'talk', x: s.x, y: s.y, label: 'Talk', name: n.name, lines: n.lines });
+      this.interactables.push({ kind: 'talk', x: s.x, y: s.y, label: 'Talk', name: n.name, npc: n });
     }
     this.interactables.push({
       kind: 'talk', x: 17.5 * TS, y: 30 * TS, label: 'Read', name: 'Signpost',
-      lines: ['Harbour Town  →', 'Fresh fish and fresher gossip. (Coming soon!)'],
+      npc: { id: 'sign', lines: ['Harbour Town  →', 'Fresh fish and fresher gossip. (Coming soon!)'] },
     });
 
     // Player
-    this.player = this.add.sprite((w.spawn.tx + 0.5) * TS, (w.spawn.ty + 1) * TS, 'kid', 'down0').setOrigin(0.5, 1);
+    this.player = this.add.sprite((w.spawn.tx + 0.5) * TS, (w.spawn.ty + 1) * TS, 'kid_' + state.look, 'down0').setOrigin(0.5, 1);
     this.pp = { x: this.player.x, y: this.player.y }; // exact position; the sprite is drawn on whole pixels
     this.facing = 'down';
     this.walkT = 0;
@@ -110,9 +114,16 @@ export default class WorldScene extends Phaser.Scene {
     // Actions from the UI scene
     this.onA = () => this.actionA();
     this.onB = () => this.actionB();
+    this.onBike = () => this.toggleBike();
+    this.onDlgEnd = (id) => this.dialogueEnded(id);
     bus.on('actionA', this.onA);
     bus.on('actionB', this.onB);
-    this.events.once('shutdown', () => { bus.off('actionA', this.onA); bus.off('actionB', this.onB); });
+    bus.on('actionBike', this.onBike);
+    bus.on('dialogue-end', this.onDlgEnd);
+    this.events.once('shutdown', () => {
+      bus.off('actionA', this.onA); bus.off('actionB', this.onB);
+      bus.off('actionBike', this.onBike); bus.off('dialogue-end', this.onDlgEnd);
+    });
     this.input.keyboard.on('keydown-E', () => this.actionA());
     this.input.keyboard.on('keydown-SPACE', () => this.actionA());
     this.input.keyboard.on('keydown-F', () => this.actionB());
@@ -170,7 +181,10 @@ export default class WorldScene extends Phaser.Scene {
     const t = this.nearest();
     if (!t) return;
     if (t.kind === 'talk') {
-      bus.emit('dialogue', { name: t.name, lines: t.lines });
+      const n = t.npc;
+      const lines = n.id === 'mira' && state.hasBike && n.linesAfter ? n.linesAfter : n.lines;
+      state.riding = false; // hop off to chat
+      bus.emit('dialogue', { name: t.name, lines, id: n.id });
     } else if (t.kind === 'pet') {
       this.hearts(2);
     }
@@ -183,6 +197,28 @@ export default class WorldScene extends Phaser.Scene {
     this.hearts(3);
     this.petHop = 1;
     bus.emit('toast', this.petKind === 'dog' ? 'Munch munch! Woof!' : 'Nom nom. Purr...');
+  }
+
+  toggleBike() {
+    if (state.dialogOpen || !state.hasBike) return;
+    state.riding = !state.riding;
+  }
+
+  dialogueEnded(id) {
+    if (id === 'mira' && !state.hasBike) {
+      state.hasBike = true;
+      bus.emit('toast', "Mira gave you Dad's old bike!");
+    }
+  }
+
+  setPlayerFrame(moving) {
+    const p = this.player;
+    const key = (state.riding ? 'bike_' : 'kid_') + state.look;
+    const n = state.riding
+      ? (moving ? Math.floor(this.walkT / 90) % 2 : 0)
+      : (moving ? [1, 0, 2, 0][Math.floor(this.walkT / 130) % 4] : 0);
+    const frame = this.facing + n;
+    if (p.texture.key !== key) p.setTexture(key, frame); else p.setFrame(frame);
   }
 
   hearts(n) {
@@ -214,18 +250,17 @@ export default class WorldScene extends Phaser.Scene {
     const p = this.player;
     if (moving) {
       const pp = this.pp;
-      const nx = pp.x + vx * SPEED * dt;
+      const speed = state.riding ? SPEED * 2 : SPEED;
+      const nx = pp.x + vx * speed * dt;
       if (!this.blocked(nx, pp.y)) pp.x = nx;
-      const ny = pp.y + vy * SPEED * dt;
+      const ny = pp.y + vy * speed * dt;
       if (!this.blocked(pp.x, ny)) pp.y = ny;
       this.facing = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
       this.walkT += delta;
-      const cycle = [1, 0, 2, 0];
-      p.setFrame(this.facing + cycle[Math.floor(this.walkT / 130) % 4]);
     } else {
       this.walkT = 0;
-      p.setFrame(this.facing + '0');
     }
+    this.setPlayerFrame(moving);
     p.setPosition(q(this.pp.x), q(this.pp.y));
     p.setDepth(p.y);
 
@@ -243,7 +278,7 @@ export default class WorldScene extends Phaser.Scene {
     let moving = false;
 
     if (d > 20) {
-      const sp = Math.min(80, 34 + (d - 20) * 3);
+      const sp = Math.min(state.riding ? 150 : 80, 34 + (d - 20) * 3.5);
       const nx = b.x + (dx / d) * sp * dt;
       const ny = b.y + (dy / d) * sp * dt;
       let moved = false;
@@ -252,7 +287,7 @@ export default class WorldScene extends Phaser.Scene {
       moving = moved;
       this.petStuck = moved ? 0 : this.petStuck + delta;
       if (dx > 1) pet.setFlipX(false); else if (dx < -1) pet.setFlipX(true);
-      if (this.petStuck > 900 || d > 100) {
+      if (this.petStuck > 900 || d > (state.riding ? 150 : 100)) {
         b.x = p.x - 6; b.y = p.y; this.petStuck = 0;
       }
     } else {

@@ -1,6 +1,6 @@
-import { GW, GH, state } from '../state.js';
+import { GW, GH } from '../state.js';
 
-const FONT = '"Pixelify Sans", "Trebuchet MS", Verdana, sans-serif';
+const FONT = '"VT323", "Trebuchet MS", Verdana, sans-serif';
 
 export default class TitleScene extends Phaser.Scene {
   constructor() { super('Title'); }
@@ -15,28 +15,25 @@ export default class TitleScene extends Phaser.Scene {
     this.add.circle(cx, 330, 90, 0xffe9a8).setAlpha(0.9);
     this.add.rectangle(0, 400, GW, 40, 0x4fa8da).setOrigin(0).setAlpha(0.9);
 
-    this.add.text(cx, 140, 'Cosy Coast', { fontFamily: FONT, fontSize: '96px', fontStyle: 'bold', color: '#5a3a22' }).setOrigin(0.5);
-    this.add.text(cx, 225, '(working title)', { fontFamily: FONT, fontSize: '28px', color: '#7a5a42' }).setOrigin(0.5);
-    this.add.text(cx, 540, 'Choose your companion', { fontFamily: FONT, fontSize: '40px', fontStyle: 'bold', color: '#3b2a1a' }).setOrigin(0.5);
+    this.add.text(cx, 150, 'Cosy Coast', { fontFamily: FONT, fontSize: '130px', color: '#5a3a22' }).setOrigin(0.5);
+    this.add.text(cx, 245, '(working title)', { fontFamily: FONT, fontSize: '36px', color: '#7a5a42' }).setOrigin(0.5);
 
-    this.makeChoice(cx - 170, 800, 'dog', 'Dog');
-    this.makeChoice(cx + 170, 800, 'cat', 'Cat');
+    // Two small buddies on the grass
+    this.add.sprite(cx - 70, 640, 'kid_boy', 'down0').setScale(8);
+    this.add.sprite(cx + 70, 640, 'kid_girl', 'down0').setScale(8);
 
-    this.add.text(cx, GH - 80, 'Tap to choose', { fontFamily: FONT, fontSize: '26px', color: '#3b2a1a' }).setOrigin(0.5).setAlpha(0.7);
-  }
+    this.add.text(cx, 790, 'A quiet little adventure about\nleaving home, making friends,\nand the choices that follow.', {
+      fontFamily: FONT, fontSize: '44px', color: '#3b2a1a', align: 'center', lineSpacing: 6,
+    }).setOrigin(0.5);
 
-  makeChoice(x, y, key, label) {
-    const card = this.add.rectangle(x, y, 280, 360, 0xfff4e0).setStrokeStyle(8, 0x8a5a2f);
-    const spr = this.add.sprite(x, y - 20, key, 'f0').setScale(12);
-    this.add.text(x, y + 130, label, { fontFamily: FONT, fontSize: '44px', fontStyle: 'bold', color: '#5a3a22' }).setOrigin(0.5);
-    let f = 0;
-    this.time.addEvent({ delay: 380, loop: true, callback: () => { f = 1 - f; spr.setFrame('f' + f); } });
-    card.setInteractive({ useHandCursor: true });
-    card.on('pointerover', () => card.setFillStyle(0xffe9bd));
-    card.on('pointerout', () => card.setFillStyle(0xfff4e0));
-    card.on('pointerdown', () => {
-      state.pet = key;
-      this.scene.start('World', { pet: key });
-    });
+    this.add.text(cx, 960, 'There is more than one way this story can end.', {
+      fontFamily: FONT, fontSize: '38px', color: '#5a3a22', align: 'center', wordWrap: { width: 600 },
+    }).setOrigin(0.5);
+
+    const btn = this.add.rectangle(cx, 1120, 360, 110, 0xfff4e0).setStrokeStyle(8, 0x8a5a2f).setInteractive({ useHandCursor: true });
+    this.add.text(cx, 1120, 'Start', { fontFamily: FONT, fontSize: '70px', color: '#4a2f1a' }).setOrigin(0.5);
+    btn.on('pointerover', () => btn.setFillStyle(0xffe9bd));
+    btn.on('pointerout', () => btn.setFillStyle(0xfff4e0));
+    btn.on('pointerdown', () => this.scene.start('Create'));
   }
 }

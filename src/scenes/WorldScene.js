@@ -1,47 +1,22 @@
-import { TS, W, H, buildWorld } from '../world.js';
-import { ZOOM, input, state, bus } from '../state.js';
+import { TS, buildMap } from '../world.js';
+import { ZOOM, input, state, bus, absMin } from '../state.js';
+import { talk, peekScene, travelScene, bedScene, surge, sleep } from '../story.js';
 
 const SPEED = 64; // world pixels per second
 // Snap to 1/ZOOM of a world pixel: always a whole canvas pixel on screen, but smoother than whole world pixels.
 const q = (v) => Math.round(v * ZOOM) / ZOOM;
-
-const NPCS = [
-  {
-    key: 'npc_mira', tx: 6, ty: 12, name: 'Mira', id: 'mira',
-    lines: [
-      "So... you're really going, {name}.",
-      "Take your father's old bike. It still rides well, and the coast road is long.",
-      "Eat something proper. And come home when you can.",
-    ],
-    linesAfter: [
-      'Careful on that road, {name}.',
-      '...And write to me. Even a short note.',
-    ],
-  },
-  {
-    key: 'npc_orren', tx: 14, ty: 21, name: 'Orren', id: 'orren',
-    lines: [
-      'Morning! These soil rows will not plant themselves.',
-      'Your father and I argued over this fence line for hours, you know.',
-      '...Good days, those.',
-    ],
-  },
-  {
-    key: 'npc_pip', tx: 18, ty: 16, name: 'Pip', id: 'pip',
-    lines: [
-      'Are you really leaving? Can I come?',
-      '...No? Okay. I will practise being brave while you are gone.',
-      'I am going to copy everything you do!',
-    ],
-  },
-];
+const GROW_MIN = 720; // a turnip ripens after 12 in-game hours
 
 export default class WorldScene extends Phaser.Scene {
   constructor() { super('World'); }
 
   create(data) {
-    this.petKind = (data && data.pet) || state.pet || 'dog';
-    const w = (this.w = buildWorld());
+    this.petKind = state.pet || 'dog';
+    const mapName = (data && data.map) || state.map || 'home';
+    state.map = mapName;
+    const w = (this.w = buildMap(mapName));
+    this.leaving = false;
+    const inRoom = mapName === 'room';
 
     // Ground
     const map = this.make.tilemap({ data: w.ground, tileWidth: TS, tileHeight: TS });
@@ -59,38 +34,57 @@ export default class WorldScene extends Phaser.Scene {
     });
 
     // Props, depth-sorted by their base line
+    const img = (key, x, y, ox, oy, depth) => this.add.image(x, y, key).setOrigin(ox, oy).setDepth(depth);
     for (const p of w.props) {
-      if (p.type === 'tree') this.add.image((p.tx + 0.5) * TS, (p.ty + 1) * TS, p.variant || 'tree').setOrigin(0.5, 1).setDepth((p.ty + 1) * TS);
-      if (p.type === 'bush' || p.type === 'rock') this.add.image(p.tx * TS, (p.ty + 1) * TS, p.type).setOrigin(0, 1).setDepth((p.ty + 1) * TS);
-      if (p.type === 'fence') this.add.image(p.tx * TS, (p.ty + 1) * TS, 'fence').setOrigin(0, 1).setDepth((p.ty + 1) * TS);
-      if (p.type === 'sign') this.add.image(p.tx * TS, (p.ty + 1) * TS, 'sign').setOrigin(0, 1).setDepth((p.ty + 1) * TS);
-      if (p.type === 'house') {
-        this.add.image(p.tx * TS, (p.ty + 4) * TS, 'house').setOrigin(0, 1).setDepth((p.ty + 4) * TS);
-        this.chimneySmoke(p.tx * TS + 60, p.ty * TS + 2, (p.ty + 4) * TS + 1);
+      const bx = p.tx * TS, by = (p.ty + 1) * TS;
+      if (p.type === 'tree') img(p.variant || 'tree', (p.tx + 0.5) * TS, by, 0.5, 1, by);
+      else if (['bush', 'rock', 'fence', 'sign', 'crate', 'barrel'].includes(p.type)) img(p.type, bx, by, 0, 1, by);
+      else if (p.type === 'plank') img('plank', bx, p.ty * TS, 0, 0, 1);
+      else if (p.type === 'stall') img('stall', bx, (p.ty + 2) * TS, 0, 1, (p.ty + 2) * TS);
+      else if (p.type === 'boat') img('boat', bx, by, 0, 1, by);
+      else if (p.type === 'bed') img('bed', bx, (p.ty + 2) * TS, 0, 1, (p.ty + 2) * TS);
+      else if (p.type === 'table') img('table', bx, (p.ty + 2) * TS, 0, 1, (p.ty + 2) * TS);
+      else if (p.type === 'house') {
+        img('house', bx, (p.ty + 4) * TS, 0, 1, (p.ty + 4) * TS);
+        this.chimneySmoke(bx + 60, p.ty * TS + 2, (p.ty + 4) * TS + 1);
       }
     }
 
     // Interactables
     this.interactables = [];
     this.npcs = [];
-    for (const n of NPCS) {
-      const s = this.add.image((n.tx + 0.5) * TS, (n.ty + 1) * TS, n.key).setOrigin(0.5, 1);
+    for (const n of w.npcs) {
+      const key = n.id === 'sage' ? (state.look === 'boy' ? 'npc_sage_f' : 'npc_sage_m') : 'npc_' + n.id;
+      const s = this.add.image((n.tx + 0.5) * TS, (n.ty + 1) * TS, key).setOrigin(0.5, 1);
       s.setDepth(s.y);
       const baseY = s.y;
       this.time.addEvent({ delay: 650 + Math.random() * 500, loop: true, callback: () => { s.y = s.y === baseY ? baseY - 1 : baseY; } });
       this.npcs.push(s);
-      this.interactables.push({ kind: 'talk', x: s.x, y: s.y, label: 'Talk', name: n.name, npc: n });
+      this.interactables.push({ kind: 'talk', x: s.x, y: s.y, label: 'Talk', id: n.id });
     }
-    this.interactables.push({
-      kind: 'talk', x: 17.5 * TS, y: 30 * TS, label: 'Read', name: 'Signpost',
-      npc: { id: 'sign', lines: ['Harbour Town  →', 'Fresh fish and fresher gossip. (Coming soon!)'] },
-    });
+    for (const d of w.doors) this.interactables.push({ kind: 'door', ...d });
+    for (const sg of w.signs) this.interactables.push({ kind: 'sign', ...sg });
+    for (const f of w.fishSpots) this.interactables.push({ kind: 'fish', label: 'Fish', ...f });
+    if (w.bed) this.interactables.push({ kind: 'bed', label: 'Bed', ...w.bed });
+
+    // Farm plots (hometown)
+    this.plotSprites = [];
+    if (w.plots) {
+      for (let i = 0; i < 6; i++) {
+        const cx = (7 + (i % 3) * 2) * TS, cy = (21 + Math.floor(i / 3) * 2) * TS;
+        const spr = this.add.image(cx, cy + 8, 'crop0').setOrigin(0.5, 1).setDepth(cy + 8).setVisible(false);
+        this.plotSprites.push(spr);
+        this.interactables.push({ kind: 'plot', idx: i, x: cx, y: cy, label: () => this.plotLabel(i) });
+      }
+    }
 
     // Player
-    this.player = this.add.sprite((w.spawn.tx + 0.5) * TS, (w.spawn.ty + 1) * TS, 'kid_' + state.look, 'down0').setOrigin(0.5, 1);
+    const sp = (data && data.spawn) || w.spawn;
+    this.player = this.add.sprite((sp.tx + 0.5) * TS, (sp.ty + 1) * TS, 'kid_' + state.look, 'down0').setOrigin(0.5, 1);
     this.pp = { x: this.player.x, y: this.player.y }; // exact position; the sprite is drawn on whole pixels
-    this.facing = 'down';
+    this.facing = inRoom ? 'up' : 'down';
     this.walkT = 0;
+    if (inRoom) state.riding = false;
 
     // Pet
     this.pet = this.add.sprite(this.player.x - 14, this.player.y, this.petKind, 'f0').setOrigin(0.5, 1);
@@ -103,10 +97,11 @@ export default class WorldScene extends Phaser.Scene {
     // Camera
     const cam = this.cameras.main;
     cam.setZoom(ZOOM);
-    cam.setBounds(0, 0, W * TS, H * TS);
-    cam.startFollow(this.player, true, 1, 1);
+    cam.setBackgroundColor(w.bg);
     cam.setRoundPixels(false);
-    cam.setBackgroundColor(0x4fa8da);
+    if (inRoom) cam.centerOn(w.cols * TS / 2, w.rows * TS / 2 + 4);
+    else { cam.setBounds(0, 0, w.cols * TS, w.rows * TS); cam.startFollow(this.player, true, 1, 1); }
+    cam.fadeIn(280, 0, 0, 0);
 
     // Keyboard (handy for testing on a computer)
     this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,E,SPACE,F');
@@ -115,21 +110,25 @@ export default class WorldScene extends Phaser.Scene {
     this.onA = () => this.actionA();
     this.onB = () => this.actionB();
     this.onBike = () => this.toggleBike();
-    this.onDlgEnd = (id) => this.dialogueEnded(id);
     bus.on('actionA', this.onA);
     bus.on('actionB', this.onB);
     bus.on('actionBike', this.onBike);
-    bus.on('dialogue-end', this.onDlgEnd);
     this.events.once('shutdown', () => {
-      bus.off('actionA', this.onA); bus.off('actionB', this.onB);
-      bus.off('actionBike', this.onBike); bus.off('dialogue-end', this.onDlgEnd);
+      bus.off('actionA', this.onA); bus.off('actionB', this.onB); bus.off('actionBike', this.onBike);
     });
     this.input.keyboard.on('keydown-E', () => this.actionA());
     this.input.keyboard.on('keydown-SPACE', () => this.actionA());
     this.input.keyboard.on('keydown-F', () => this.actionB());
 
     this.lastHint = null;
-    this.scene.launch('UI');
+    this.sgState = null;
+    if (!this.scene.isActive('UI')) this.scene.launch('UI');
+
+    // Arriving at the harbour with Orren's parcel: the string has come loose
+    if (mapName === 'harbour' && state.parcel && !state.flags.peekAsked) {
+      state.flags.peekAsked = true;
+      this.time.delayedCall(700, () => bus.emit('dialogue', peekScene()));
+    }
   }
 
   // Little puffs of smoke rising from a chimney
@@ -149,7 +148,7 @@ export default class WorldScene extends Phaser.Scene {
   // ----- collision -----
   solidAt(px, py) {
     const tx = Math.floor(px / TS), ty = Math.floor(py / TS);
-    if (tx < 0 || ty < 0 || tx >= W || ty >= H) return true;
+    if (tx < 0 || ty < 0 || tx >= this.w.cols || ty >= this.w.rows) return true;
     return this.w.solid[ty][tx];
   }
 
@@ -160,6 +159,31 @@ export default class WorldScene extends Phaser.Scene {
       if (Math.hypot(n.x - x, n.y - y) < 9) return true;
     }
     return false;
+  }
+
+  // ----- farming -----
+  plotStage(i) {
+    const t = state.plots[i].t;
+    if (t === null) return -1;
+    const g = (absMin() - t) / GROW_MIN;
+    return g >= 1 ? 2 : g >= 0.34 ? 1 : 0;
+  }
+  plotLabel(i) {
+    const s = this.plotStage(i);
+    if (s < 0) return state.inv.seeds > 0 ? 'Plant' : 'No seeds';
+    return s === 2 ? 'Harvest' : 'Growing';
+  }
+  usePlot(i) {
+    const s = this.plotStage(i);
+    if (s < 0) {
+      if (state.inv.seeds <= 0) { bus.emit('toast', 'No seeds. Orren sells them.'); return; }
+      state.inv.seeds--; state.plots[i].t = absMin(); bus.emit('toast', 'Planted a turnip seed.');
+    } else if (s === 2) {
+      state.inv.turnip++; state.plots[i].t = null; bus.emit('toast', 'Harvested a turnip!'); this.hearts(1);
+    } else {
+      const left = Math.max(0, GROW_MIN - (absMin() - state.plots[i].t));
+      bus.emit('toast', `Still growing (${Math.ceil(left / 60)}h left)`);
+    }
   }
 
   // ----- interaction -----
@@ -176,22 +200,35 @@ export default class WorldScene extends Phaser.Scene {
     return best;
   }
 
+  labelOf(it) { return typeof it.label === 'function' ? it.label() : it.label; }
+
   actionA() {
-    if (state.dialogOpen || !this.scene.isActive()) return;
+    if (state.dialogOpen || this.leaving || !this.scene.isActive()) return;
     const t = this.nearest();
     if (!t) return;
     if (t.kind === 'talk') {
-      const n = t.npc;
-      const lines = n.id === 'mira' && state.hasBike && n.linesAfter ? n.linesAfter : n.lines;
       state.riding = false; // hop off to chat
-      bus.emit('dialogue', { name: t.name, lines, id: n.id });
+      bus.emit('dialogue', talk(t.id));
     } else if (t.kind === 'pet') {
       this.hearts(2);
+    } else if (t.kind === 'plot') {
+      this.usePlot(t.idx);
+    } else if (t.kind === 'fish') {
+      state.riding = false;
+      bus.emit('fish');
+    } else if (t.kind === 'door') {
+      if (t.leave) { const r = state.flags.ret || { map: 'home', tx: 7, ty: 13 }; this.goto(r.map, { tx: r.tx, ty: r.ty }, 0); }
+      else { state.flags.ret = t.ret; this.goto('room', undefined, 0); }
+    } else if (t.kind === 'sign') {
+      state.riding = false;
+      bus.emit('dialogue', travelScene(t.dest, t.bike, t.walk, (mins) => this.goto(t.to, t.spawn, mins)));
+    } else if (t.kind === 'bed') {
+      bus.emit('dialogue', bedScene(() => this.doSleep()));
     }
   }
 
   actionB() {
-    if (state.dialogOpen || !this.scene.isActive()) return;
+    if (state.dialogOpen || this.leaving || !this.scene.isActive()) return;
     const d = Math.hypot(this.petBase.x - this.player.x, this.petBase.y - this.player.y);
     if (d > 60) { bus.emit('toast', 'Your friend is too far away.'); return; }
     this.hearts(3);
@@ -200,15 +237,35 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   toggleBike() {
-    if (state.dialogOpen || !state.hasBike) return;
+    if (state.dialogOpen || !state.hasBike || state.map === 'room') return;
     state.riding = !state.riding;
   }
 
-  dialogueEnded(id) {
-    if (id === 'mira' && !state.hasBike) {
-      state.hasBike = true;
-      bus.emit('toast', "Mira gave you Dad's old bike!");
-    }
+  // ----- moving between places -----
+  goto(map, spawn, minutes = 0) {
+    if (this.leaving) return;
+    this.leaving = true;
+    const cam = this.cameras.main;
+    cam.fadeOut(280, 0, 0, 0);
+    cam.once('camerafadeoutcomplete', () => {
+      state.minutes += minutes;
+      if (map === 'room') state.riding = false;
+      state.dialogOpen = false;
+      this.scene.restart({ map, spawn });
+    });
+  }
+
+  doSleep() {
+    if (this.leaving) return;
+    this.leaving = true;
+    const cam = this.cameras.main;
+    cam.fadeOut(500, 0, 0, 0);
+    cam.once('camerafadeoutcomplete', () => {
+      sleep();
+      this.leaving = false;
+      cam.fadeIn(600, 0, 0, 0);
+      bus.emit('toast', 'Good morning!');
+    });
   }
 
   setPlayerFrame(moving) {
@@ -242,7 +299,7 @@ export default class WorldScene extends Phaser.Scene {
     if (k.RIGHT.isDown || k.D.isDown) vx += 1;
     if (k.UP.isDown || k.W.isDown) vy -= 1;
     if (k.DOWN.isDown || k.S.isDown) vy += 1;
-    if (state.dialogOpen) { vx = 0; vy = 0; }
+    if (state.dialogOpen || this.leaving) { vx = 0; vy = 0; }
     const len = Math.hypot(vx, vy);
     if (len > 1) { vx /= len; vy /= len; }
     const moving = len > 0.18;
@@ -266,8 +323,22 @@ export default class WorldScene extends Phaser.Scene {
 
     this.updatePet(delta, moving);
 
+    // Crops
+    this.plotSprites.forEach((spr, i) => {
+      const s = this.plotStage(i);
+      spr.setVisible(s >= 0);
+      if (s >= 0) spr.setTexture('crop' + s);
+    });
+
+    // Surge: everyone looks a little tinted and strange
+    const sg = surge();
+    if (sg !== this.sgState) {
+      this.sgState = sg;
+      for (const n of this.npcs) { if (sg) n.setTint(0xe6b8ff); else n.clearTint(); }
+    }
+
     const t = this.nearest();
-    const hint = state.dialogOpen ? '' : (t ? t.label : '');
+    const hint = state.dialogOpen || this.leaving ? '' : (t ? this.labelOf(t) : '');
     if (hint !== this.lastHint) { this.lastHint = hint; bus.emit('hint', hint); }
   }
 

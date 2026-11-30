@@ -1,4 +1,4 @@
-import { GW, GH, state } from '../state.js';
+import { GW, GH, state, newGame } from '../state.js';
 
 const FONT = '"VT323", "Trebuchet MS", Verdana, sans-serif';
 const DARK = '#4a2f1a';
@@ -78,6 +78,7 @@ export default class CreateScene extends Phaser.Scene {
 
   begin() {
     const raw = (this.nameInput.node.value || '').trim().replace(/\s+/g, ' ');
+    newGame();
     state.name = raw || 'Kai';
     state.look = this.look;
     state.pet = this.pet;

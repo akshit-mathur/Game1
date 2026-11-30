@@ -68,6 +68,9 @@ export const TILE = {
   waterA: (m) => 32 + m,
   waterB: (m) => 48 + m,
   sand: (m) => 64 + m,
+  floor: 80,
+  wall: 81,
+  rug: 82,
 };
 
 function grassBase(c, ox, oy, seed, mode) {
@@ -157,6 +160,15 @@ function drawTiles(c) {
     waterTile(c, m * 16, 48, m, 1);
     sandTile(c, m * 16, 64, m);
   }
+  // row 5: interior floor, wall, rug
+  R(c, 0xd9a86c, 0, 80, 16, 16);
+  for (const y of [3, 7, 11, 15]) { R(c, 0xb98450, 0, 80 + y, 16, 1); }
+  for (const [x, y] of [[4, 80], [11, 84], [6, 88], [13, 92]]) R(c, 0xb98450, x, y, 1, 4);
+  R(c, 0xe6bb82, 1, 81, 6, 1); R(c, 0xe6bb82, 9, 89, 6, 1);
+  R(c, 0xe9d8b4, 16, 80, 16, 16);
+  R(c, 0xd2bd92, 16, 80, 16, 3); R(c, 0xc0a77a, 16, 90, 16, 1); R(c, 0x8a5a2f, 16, 93, 16, 3); R(c, 0xa8744a, 16, 93, 16, 1);
+  for (const x of [20, 28]) R(c, 0xd8c79e, 16 + (x - 16), 84, 1, 5);
+  R(c, 0xc9626b, 32, 80, 16, 16); R(c, 0xe2858c, 33, 81, 14, 14); R(c, 0xf3c6a0, 35, 83, 10, 10); R(c, 0xe2858c, 37, 85, 6, 6);
 }
 
 // ---------- Props ----------
@@ -558,7 +570,7 @@ function vignette(c) {
 
 // ---------- Entry ----------
 export function makeAllTextures(scene) {
-  mk(scene, 'tiles', 256, 80, drawTiles);
+  mk(scene, 'tiles', 256, 96, drawTiles);
   mk(scene, 'tree', 16, 24, drawTree);
   mk(scene, 'pine', 16, 24, drawPine);
   mk(scene, 'bush', 16, 16, drawBush);
@@ -586,3 +598,5 @@ export function makeAllTextures(scene) {
   petSheet(scene, 'dog', dog);
   petSheet(scene, 'cat', cat);
 }
+
+export { R, RA, dk, lt, mk, selout, person };

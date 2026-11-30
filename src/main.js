@@ -1,5 +1,6 @@
-import { GW, GH } from './state.js';
+import { GW, GH, state, bus } from './state.js';
 import { makeAllTextures } from './art.js';
+import { makeExtraTextures } from './art2.js';
 import TitleScene from './scenes/TitleScene.js';
 import CreateScene from './scenes/CreateScene.js';
 import WorldScene from './scenes/WorldScene.js';
@@ -9,6 +10,7 @@ class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
   create() {
     makeAllTextures(this);
+    makeExtraTextures(this);
     this.scene.start('Title');
   }
 }
@@ -35,3 +37,5 @@ const game = new Phaser.Game({
 });
 
 window.__game = game;
+window.__state = state;
+window.__bus = bus;
